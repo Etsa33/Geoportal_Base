@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Geoportal de Riesgos · Inundaciones y Deslizamientos · Ecuador</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+<style>
+/* ============================================================
+   TOKENS
+   ============================================================ */
+:root{
+  --bg-deep:#0A1220;
+  --bg-panel:#0F1A2B;
+  --bg-panel-2:#15233A;
+  --bg-elevated:#1B2C47;
+  --border-subtle:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.16);
+
+  --text-primary:#EAF1FB;
+  --text-secondary:#92A4C2;
+  --text-muted:#5B6E8C;
+
+  --flood:#27C2E0;
+  --flood-soft:#0E5A70;
+  --landslide:#D98F4E;
+  --landslide-soft:#7A4A22;
+
+  --risk-bajo:#3DDC84;
+  --risk-medio:#F2C94C;
+  --risk-alto:#F2994A;
+  --risk-critico:#EB4D4D;
+
+  --radius-lg:18px;
+  --radius-md:12px;
+  --radius-sm:8px;
+
+  --font-display:'Space Grotesk', sans-serif;
+  --font-body:'Inter', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+}
+
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0;
+  background:var(--bg-deep);
+  color:var(--text-primary);
+  font-family:var(--font-body);
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+::selection{background:var(--flood-soft); color:#fff;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:4px;}
+
+a{color:inherit;}
+button{font-family:inherit;}
+svg{display:block;}
+
+/* ============================================================
+   APP SHELL
+   ============================================================ */
+.app{
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+}
+
+/* ---------- HEADER ---------- */
+.app-header{
+  height:72px;
+  flex:none;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  padding:0 22px;
+  background:linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-deep) 100%);
+  border-bottom:1px solid var(--border-subtle);
+  z-index:1000;
+  position:relative;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  min-width:0;
+}
+.brand-mark{
+  flex:none;
+  width:42px;height:42px;
+  border-radius:11px;
+  background:linear-gradient(135deg, var(--flood) 0%, var(--landslide) 100%);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 0 1px var(--border-strong), 0 6px 16px rgba(0,0,0,.4);
+}
+.brand-text{min-width:0;}
+.brand-eyebrow{
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  letter-spacing:.14em;
+  color:var(--text-muted);
+  text-transform:uppercase;
+  display:block;
+  margin-bottom:2px;
+}
+.brand-title{
+  font-family:var(--font-display);
+  font-weight:600;
+  font-size:16.5px;
+  line-height:1.15;
+  color:var(--text-primary);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.demo-pill{
+  font-family:var(--font-mono);
+  font-size:9.5px;
+  letter-spacing:.08em;
+  padding:2px 7px;
+  border-radius:5px;
+  background:rgba(235,77,77,.14);
+  color:#FF8A8A;
+  border:1px solid rgba(235,77,77,.35);
+  margin-left:8px;
+  vertical-align:middle;
+}
+
+.stat-strip{
+  display:flex;
+  gap:10px;
+  flex:none;
+}
+.stat-chip{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 13px;
+  background:var(--bg-panel-2);
+  border:1px solid var(--border-subtle);
+  border-radius:11px;
+}
+.stat-dot{width:8px;height:8px;border-radius:50%;flex:none;}
+.stat-chip .num{font-family:var(--font-mono); font-weight:600; font-size:14px; line-height:1;}
+.stat-chip .lbl{font-size:10.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em;}
+
+/* ---------- MAIN ---------- */
+.main{
+  flex:1;
+  display:flex;
+  min-height:0;
+  position:relative;
+}
+
+/* ---------- SIDE PANELS (shared) ---------- */
+.panel{
+  background:linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-deep) 100%);
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  z-index:900;
+}
+.panel-left{ width:296px; border-right:1px solid var(--border-subtle); }
+.panel-right{ width:340px; border-left:1px solid var(--border-subtle); }
+
+.panel-scroll{
+  flex:1;
+  overflow-y:auto;
+  padding:18px 16px 24px;
+}
+.panel-close{
+  display:none;
+  position:absolute; top:10px; right:10px;
+  width:30px;height:30px; border-radius:8px;
+  background:var(--bg-elevated); border:1px solid var(--border-subtle);
+  color:var(--text-secondary); align-items:center; justify-content:center;
+  cursor:pointer;
+}
+.panel-close svg{width:16px;height:16px;}
+
+.section{margin-bottom:22px;}
+.section:last-child{margin-bottom:4px;}
+.section-head{
+  display:flex; align-items:center; gap:8px;
+  margin-bottom:11px;
+}
+.section-head svg{width:15px;height:15px; color:var(--text-secondary);}
+.section-title{
+  font-family:var(--font-display);
+  font-size:11.5px;
+  font-weight:600;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  color:var(--text-secondary);
+}
+
+/* ---------- BASEMAP SWITCH ---------- */
+.basemap-grid{display:flex; flex-direction:column; gap:8px;}
+.basemap-btn{
+  display:flex; align-items:center; gap:10px;
+  padding:10px 12px;
+  background:var(--bg-panel-2);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  cursor:pointer;
+  color:var(--text-secondary);
+  transition:border-color .15s, background .15s, color .15s;
+}
+.basemap-btn svg{width:16px; height:16px; flex:none;}
+.basemap-btn span{font-size:13px; font-weight:500;}
+.basemap-btn .check{
+  margin-left:auto; width:7px; height:7px; border-radius:50%;
+  background:transparent; border:1.5px solid var(--border-strong);
+}
+.basemap-btn.active{
+  background:rgba(39,194,224,.08);
+  border-color:rgba(39,194,224,.45);
+  color:var(--text-primary);
+}
+.basemap-btn.active .check{background:var(--flood); border-color:var(--flood);}
+.basemap-btn:hover{color:var(--text-primary);}
+
+/* ---------- TOGGLES / CHECKS ---------- */
+.option-row{
+  display:flex; align-items:center; gap:10px;
+  padding:8px 4px;
+  cursor:pointer;
+  user-select:none;
+}
+.option-row:hover .swatch{filter:brightness(1.15);}
+.swatch{
+  width:15px;height:15px; border-radius:5px; flex:none;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid rgba(255,255,255,.25);
+}
+.swatch svg{width:10px;height:10px;}
+.option-row input{ position:absolute; opacity:0; width:0; height:0; }
+.option-label{font-size:13.5px; color:var(--text-primary); flex:1;}
+.option-count{font-family:var(--font-mono); font-size:11px; color:var(--text-muted);}
+.option-row input:not(:checked) ~ .option-label{color:var(--text-muted);}
+.option-row input:not(:checked) ~ .swatch{opacity:.35;}
+
+.risk-dot{width:11px;height:11px;border-radius:50%; flex:none; box-shadow:0 0 6px currentColor;}
+
+/* switch (cluster/heat) */
+.switch-row{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:9px 2px;
+}
+.switch-row .lbl-group{display:flex; align-items:center; gap:9px;}
+.switch-row svg{width:15px;height:15px; color:var(--text-secondary);}
+.switch-row .option-label{font-size:13px;}
+.switch{
+  position:relative; width:36px; height:20px; border-radius:999px;
+  background:var(--bg-elevated); border:1px solid var(--border-subtle);
+  cursor:pointer; flex:none;
+}
+.switch::after{
+  content:''; position:absolute; top:2px; left:2px;
+  width:14px; height:14px; border-radius:50%;
+  background:var(--text-muted);
+  transition:transform .18s ease, background .18s ease;
+}
+.switch.on{background:rgba(39,194,224,.25); border-color:var(--flood);}
+.switch.on::after{transform:translateX(16px); background:var(--flood);}
+
+/* ---------- LEGEND ---------- */
+.legend-row{display:flex; align-items:center; gap:10px; padding:6px 2px; font-size:12.5px; color:var(--text-secondary);}
+.legend-icon{
+  width:24px;height:24px;border-radius:50%; flex:none;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:0 0 8px rgba(0,0,0,.4);
+}
+.legend-icon svg{width:13px;height:13px; fill:#fff;}
+.legend-scale{display:flex; align-items:center; gap:6px; margin-top:8px; flex-wrap:wrap;}
+.scale-pill{
+  display:flex; align-items:center; gap:5px;
+  font-family:var(--font-mono); font-size:10.5px; color:var(--text-secondary);
+  background:var(--bg-panel-2); border:1px solid var(--border-subtle);
+  padding:4px 8px; border-radius:7px;
+}
+.legend-note{font-size:11.5px; color:var(--text-muted); margin-top:9px; line-height:1.5;}
+
+/* ---------- SEARCH ---------- */
+.search-box{
+  position:relative;
+  margin-bottom:14px;
+}
+.search-box svg{
+  position:absolute; left:11px; top:50%; transform:translateY(-50%);
+  width:15px;height:15px; color:var(--text-muted);
+}
+.search-box input{
+  width:100%;
+  background:var(--bg-panel-2);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  padding:10px 12px 10px 34px;
+  color:var(--text-primary);
+  font-size:13px;
+  font-family:var(--font-body);
+}
+.search-box input::placeholder{color:var(--text-muted);}
+.search-box input:focus{outline:none; border-color:var(--flood);}
+
+.results-line{
+  display:flex; justify-content:space-between; align-items:center;
+  font-family:var(--font-mono); font-size:10.5px; color:var(--text-muted);
+  text-transform:uppercase; letter-spacing:.05em;
+  margin-bottom:10px;
+}
+.results-line button{
+  background:none; border:none; color:var(--flood);
+  font-family:var(--font-mono); font-size:10.5px; cursor:pointer; letter-spacing:.05em;
+}
+
+/* ---------- EVENT LIST ---------- */
+.event-list{display:flex; flex-direction:column; gap:8px;}
+.event-card{
+  display:flex; gap:11px; align-items:flex-start;
+  padding:11px;
+  background:var(--bg-panel-2);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-md);
+  cursor:pointer;
+  transition:border-color .15s, transform .1s;
+}
+.event-card:hover{border-color:var(--border-strong); transform:translateY(-1px);}
+.event-card .ic{
+  width:30px;height:30px;border-radius:50%; flex:none;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 9px rgba(0,0,0,.4);
+}
+.event-card .ic svg{width:14px;height:14px; fill:#fff;}
+.event-card .body{min-width:0; flex:1;}
+.event-card .title-row{display:flex; align-items:baseline; justify-content:space-between; gap:6px;}
+.event-card .name{font-weight:600; font-size:13.5px; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.event-card .province{font-size:11.5px; color:var(--text-muted); margin-top:1px;}
+.event-card .meta-row{display:flex; align-items:center; gap:7px; margin-top:7px;}
+.tag{
+  font-family:var(--font-mono); font-size:9.5px; letter-spacing:.04em;
+  padding:2.5px 7px; border-radius:5px; text-transform:uppercase;
+  border:1px solid transparent;
+}
+.tag.risk-bajo{color:var(--risk-bajo); background:rgba(61,220,132,.12); border-color:rgba(61,220,132,.3);}
+.tag.risk-medio{color:var(--risk-medio); background:rgba(242,201,76,.12); border-color:rgba(242,201,76,.3);}
+.tag.risk-alto{color:var(--risk-alto); background:rgba(242,153,74,.12); border-color:rgba(242,153,74,.3);}
+.tag.risk-critico{color:var(--risk-critico); background:rgba(235,77,77,.12); border-color:rgba(235,77,77,.3);}
+.tag.date-tag{color:var(--text-muted); background:transparent; border-color:var(--border-subtle);}
+
+.empty-state{
+  text-align:center; padding:36px 10px; color:var(--text-muted); font-size:12.5px;
+}
+
+/* ---------- DETAIL CARD ---------- */
+#eventDetail{display:none;}
+.back-btn{
+  display:flex; align-items:center; gap:6px;
+  background:none; border:none; color:var(--text-secondary);
+  font-size:12px; cursor:pointer; padding:0 0 14px;
+}
+.back-btn svg{width:14px;height:14px;}
+.back-btn:hover{color:var(--text-primary);}
+
+.detail-head{display:flex; gap:12px; align-items:flex-start; margin-bottom:14px;}
+.detail-head .ic{
+  width:42px;height:42px;border-radius:50%; flex:none;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 12px rgba(0,0,0,.45);
+}
+.detail-head .ic svg{width:19px;height:19px; fill:#fff;}
+.detail-head h3{
+  font-family:var(--font-display); font-size:17px; font-weight:600;
+  margin:0 0 3px; color:var(--text-primary); line-height:1.2;
+}
+.detail-head .province{font-size:12.5px; color:var(--text-muted);}
+
+.detail-tags{display:flex; gap:7px; margin-bottom:14px; flex-wrap:wrap;}
+.detail-desc{font-size:13px; line-height:1.6; color:var(--text-secondary); margin-bottom:16px;}
+
+.detail-meta{
+  display:grid; grid-template-columns:1fr 1fr; gap:12px;
+  margin-bottom:14px;
+}
+.meta-item{
+  background:var(--bg-panel-2); border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm); padding:10px 11px;
+}
+.meta-item .k{font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px;}
+.meta-item .v{font-family:var(--font-mono); font-size:13px; color:var(--text-primary); font-weight:500;}
+
+.detail-warning{
+  display:flex; gap:8px; align-items:flex-start;
+  font-size:11.5px; color:#FFC98E; line-height:1.5;
+  background:rgba(242,153,74,.08); border:1px solid rgba(242,153,74,.25);
+  padding:10px 11px; border-radius:var(--radius-sm);
+}
+.detail-warning svg{width:14px;height:14px; flex:none; margin-top:1px;}
+
+/* ============================================================
+   MAP
+   ============================================================ */
+.map-wrap{flex:1; position:relative; min-width:0;}
+#map{width:100%; height:100%; background:var(--bg-deep);}
+
+.leaflet-control-zoom{border:none !important; box-shadow:none !important;}
+.leaflet-control-zoom a{
+  background:var(--bg-panel-2) !important; color:var(--text-primary) !important;
+  border:1px solid var(--border-subtle) !important;
+}
+.leaflet-control-attribution{
+  background:rgba(15,26,43,.75) !important; color:var(--text-muted) !important;
+  font-size:10px !important; backdrop-filter:blur(4px);
+}
+.leaflet-control-attribution a{color:var(--text-secondary) !important;}
+.leaflet-control-scale-line{
+  background:rgba(15,26,43,.75) !important; color:var(--text-secondary) !important;
+  border-color:var(--border-strong) !important;
+}
+
+/* risk markers */
+.risk-marker{
+  width:var(--size); height:var(--size);
+  border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  position:relative;
+  border:2.5px solid var(--ring-color);
+  box-shadow:0 0 11px 1px var(--ring-color), 0 3px 10px rgba(0,0,0,.5);
+}
+.risk-marker.inundacion{background:radial-gradient(circle at 33% 28%, #4FD8F0, var(--flood-soft));}
+.risk-marker.deslizamiento{background:radial-gradient(circle at 33% 28%, #E8AA6F, var(--landslide-soft));}
+.risk-marker.bajo{--ring-color:var(--risk-bajo);}
+.risk-marker.medio{--ring-color:var(--risk-medio);}
+.risk-marker.alto{--ring-color:var(--risk-alto);}
+.risk-marker.critico{--ring-color:var(--risk-critico);}
+.risk-marker.pulse::before{
+  content:''; position:absolute; inset:-9px; border-radius:50%;
+  border:2px solid var(--ring-color);
+  animation:pulseRing 1.9s ease-out infinite;
+}
+@keyframes pulseRing{
+  0%{transform:scale(.75); opacity:.85;}
+  100%{transform:scale(1.65); opacity:0;}
+}
+@media (prefers-reduced-motion: reduce){
+  .risk-marker.pulse::before{animation:none; display:none;}
+}
+
+.marker-cluster-custom{
+  background:rgba(39,194,224,.18);
+  border:2px solid var(--flood);
+}
+.marker-cluster-custom div{
+  background:var(--bg-panel-2);
+  color:var(--text-primary);
+  font-family:var(--font-mono);
+  font-weight:600;
+}
+
+/* popup & tooltip skin */
+.leaflet-popup.risk-popup .leaflet-popup-content-wrapper{
+  background:var(--bg-panel-2); color:var(--text-primary);
+  border-radius:14px; border:1px solid var(--border-strong);
+  box-shadow:0 16px 36px rgba(0,0,0,.55);
+  padding:0;
+}
+.leaflet-popup.risk-popup .leaflet-popup-content{margin:0; width:auto !important;}
+.leaflet-popup.risk-popup .leaflet-popup-tip{
+  background:var(--bg-panel-2); border:1px solid var(--border-strong);
+}
+.leaflet-popup-close-button{color:var(--text-secondary) !important; font-size:18px !important; padding:8px 10px 0 0 !important;}
+.leaflet-popup-close-button:hover{color:var(--text-primary) !important;}
+
+.popup-card{width:264px; font-family:var(--font-body);}
+.popup-head{
+  display:flex; gap:10px; align-items:center;
+  padding:14px 14px 10px;
+  border-bottom:1px solid var(--border-subtle);
+}
+.popup-head .ic{width:34px;height:34px;border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(0,0,0,.4);}
+.popup-head .ic svg{width:16px;height:16px; fill:#fff;}
+.popup-head h4{margin:0; font-family:var(--font-display); font-size:14.5px; font-weight:600; line-height:1.2;}
+.popup-head .province{font-size:11px; color:var(--text-muted); margin-top:2px;}
+.popup-badges{display:flex; gap:6px; padding:10px 14px 0;}
+.popup-desc{font-size:12px; line-height:1.55; color:var(--text-secondary); padding:9px 14px 0;}
+.popup-meta{display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:11px 14px 4px; margin:0;}
+.popup-meta dt{font-size:9.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin:0;}
+.popup-meta dd{font-family:var(--font-mono); font-size:11.5px; color:var(--text-primary); margin:2px 0 0;}
+.popup-source{
+  font-size:10px; color:#FFC98E; padding:9px 14px 13px; margin:0;
+  display:flex; gap:5px; align-items:flex-start; line-height:1.4;
+}
+
+.risk-tooltip.leaflet-tooltip{
+  background:var(--bg-panel-2); color:var(--text-primary);
+  border:1px solid var(--border-strong); border-radius:7px;
+  font-family:var(--font-body); font-size:11.5px; font-weight:500;
+  padding:6px 10px; box-shadow:0 6px 16px rgba(0,0,0,.4);
+}
+.risk-tooltip.leaflet-tooltip::before{border-top-color:var(--border-strong) !important;}
+
+/* ---------- FOOTER ---------- */
+.app-footer{
+  height:32px; flex:none;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 18px;
+  background:var(--bg-deep);
+  border-top:1px solid var(--border-subtle);
+  font-size:10.5px; color:var(--text-muted);
+  z-index:1000;
+}
+.app-footer .src-links{display:flex; gap:14px;}
+.app-footer .src-links span{font-family:var(--font-mono);}
+
+/* ---------- MOBILE DRAWER CONTROLS ---------- */
+.drawer-toggle{
+  display:none;
+  position:absolute; top:14px;
+  width:42px; height:42px; border-radius:50%;
+  background:var(--bg-panel-2); border:1px solid var(--border-strong);
+  color:var(--text-primary);
+  align-items:center; justify-content:center;
+  box-shadow:0 8px 20px rgba(0,0,0,.45);
+  cursor:pointer; z-index:950;
+}
+.drawer-toggle svg{width:19px;height:19px;}
+#openLeft{left:14px;}
+#openRight{right:14px;}
+.backdrop{
+  display:none;
+  position:absolute; inset:0; background:rgba(5,9,16,.55);
+  z-index:850; backdrop-filter:blur(2px);
+}
+.backdrop.show{display:block;}
+
+@media (max-width:1024px){
+  .panel-left, .panel-right{
+    position:absolute; top:0; bottom:0;
+    width:84vw; max-width:340px;
+    transition:transform .25s ease;
+    box-shadow:0 0 40px rgba(0,0,0,.5);
+  }
+  .panel-left{left:0; transform:translateX(-105%);}
+  .panel-right{right:0; transform:translateX(105%);}
+  .panel-left.open{transform:translateX(0);}
+  .panel-right.open{transform:translateX(0);}
+  .panel-close{display:flex;}
+  .drawer-toggle{display:flex;}
+  .stat-strip{display:none;}
+}
+@media (max-width:560px){
+  .brand-title{font-size:14px;}
+  .brand-eyebrow{display:none;}
+  .app-header{padding:0 14px;}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ HEADER ============ -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L1.5 21H22.5L12 2Z" fill="rgba(10,18,32,.35)"/>
+          <path d="M2 16C4 13 6 13 8 16C10 19 12 19 14 16C16 13 18 13 20 16" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-eyebrow">Geoportal de riesgos · Ecuador</span>
+        <span class="brand-title">Recolección de eventos asociados a inundaciones y deslizamientos<span class="demo-pill">DATOS DEMO</span></span>
+      </div>
+    </div>
+
+    <div class="stat-strip" id="statStrip"></div>
+  </header>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+
+    <div class="backdrop" id="backdrop"></div>
+
+    <button class="drawer-toggle" id="openLeft" aria-label="Abrir capas y filtros">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/></svg>
+    </button>
+    <button class="drawer-toggle" id="openRight" aria-label="Abrir listado de eventos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v18M9 8l-3 4 3 4"/></svg>
+    </button>
+
+    <!-- ============ LEFT PANEL ============ -->
+    <aside class="panel panel-left" id="panelLeft" style="position:relative;">
+      <button class="panel-close" id="closeLeft" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <div class="panel-scroll">
+
+        <div class="section">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l9 4 9-4-9 18-9-18z"/></svg>
+            <span class="section-title">Cartografía base</span>
+          </div>
+          <div class="basemap-grid" id="basemapGrid">
+            <button class="basemap-btn" data-base="satelital">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
+              <span>Satelital</span><i class="check"></i>
+            </button>
+            <button class="basemap-btn" data-base="osm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+              <span>OSM Estándar</span><i class="check"></i>
+            </button>
+            <button class="basemap-btn" data-base="sobria">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+              <span>Sobria (Dark Canvas)</span><i class="check"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span class="section-title">Capas de amenaza</span>
+          </div>
+          <label class="option-row">
+            <input type="checkbox" id="type-inundacion" checked>
+            <span class="swatch" style="background:var(--flood);"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2.5C12 2.5 5.5 11.2 5.5 15.6C5.5 19.1 8.4 22 12 22C15.6 22 18.5 19.1 18.5 15.6C18.5 11.2 12 2.5 12 2.5Z"/></svg></span>
+            <span class="option-label">Inundaciones</span>
+            <span class="option-count" id="count-inundacion"></span>
+          </label>
+          <label class="option-row">
+            <input type="checkbox" id="type-deslizamiento" checked>
+            <span class="swatch" style="background:var(--landslide);"><svg viewBox="0 0 24 24" fill="#fff"><path d="M1.5 21H22.5L12 2L1.5 21Z"/></svg></span>
+            <span class="option-label">Deslizamientos</span>
+            <span class="option-count" id="count-deslizamiento"></span>
+          </label>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span class="section-title">Filtrar por riesgo</span>
+          </div>
+          <label class="option-row">
+            <input type="checkbox" class="risk-filter" id="risk-critico" checked>
+            <span class="risk-dot" style="background:var(--risk-critico); color:var(--risk-critico);"></span>
+            <span class="option-label">Crítico</span>
+            <span class="option-count" id="count-critico"></span>
+          </label>
+          <label class="option-row">
+            <input type="checkbox" class="risk-filter" id="risk-alto" checked>
+            <span class="risk-dot" style="background:var(--risk-alto); color:var(--risk-alto);"></span>
+            <span class="option-label">Alto</span>
+            <span class="option-count" id="count-alto"></span>
+          </label>
+          <label class="option-row">
+            <input type="checkbox" class="risk-filter" id="risk-medio" checked>
+            <span class="risk-dot" style="background:var(--risk-medio); color:var(--risk-medio);"></span>
+            <span class="option-label">Medio</span>
+            <span class="option-count" id="count-medio"></span>
+          </label>
+          <label class="option-row">
+            <input type="checkbox" class="risk-filter" id="risk-bajo" checked>
+            <span class="risk-dot" style="background:var(--risk-bajo); color:var(--risk-bajo);"></span>
+            <span class="option-label">Bajo</span>
+            <span class="option-count" id="count-bajo"></span>
+          </label>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span class="section-title">Visualización</span>
+          </div>
+          <div class="switch-row">
+            <div class="lbl-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="7" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg>
+              <span class="option-label">Agrupar marcadores</span>
+            </div>
+            <div class="switch" id="toggleCluster"></div>
+          </div>
+          <div class="switch-row">
+            <div class="lbl-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              <span class="option-label">Mapa de calor</span>
+            </div>
+            <div class="switch" id="toggleHeat"></div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span class="section-title">Leyenda</span>
+          </div>
+          <div class="legend-row">
+            <span class="legend-icon" style="background:radial-gradient(circle at 33% 28%, #4FD8F0, var(--flood-soft));"><svg viewBox="0 0 24 24"><path d="M12 2.5C12 2.5 5.5 11.2 5.5 15.6C5.5 19.1 8.4 22 12 22C15.6 22 18.5 19.1 18.5 15.6C18.5 11.2 12 2.5 12 2.5Z"/></svg></span>
+            <span>Inundación — color base cian</span>
+          </div>
+          <div class="legend-row">
+            <span class="legend-icon" style="background:radial-gradient(circle at 33% 28%, #E8AA6F, var(--landslide-soft));"><svg viewBox="0 0 24 24"><path d="M1.5 21H22.5L12 2L1.5 21Z"/></svg></span>
+            <span>Deslizamiento — color base ocre</span>
+          </div>
+          <div class="legend-scale">
+            <span class="scale-pill"><span class="risk-dot" style="width:8px;height:8px;background:var(--risk-bajo);"></span>Bajo</span>
+            <span class="scale-pill"><span class="risk-dot" style="width:8px;height:8px;background:var(--risk-medio);"></span>Medio</span>
+            <span class="scale-pill"><span class="risk-dot" style="width:8px;height:8px;background:var(--risk-alto);"></span>Alto</span>
+            <span class="scale-pill"><span class="risk-dot" style="width:8px;height:8px;background:var(--risk-critico);"></span>Crítico</span>
+          </div>
+          <p class="legend-note">El borde y el halo de cada marcador indican el nivel de riesgo. Los niveles <strong>Alto</strong> y <strong>Crítico</strong> emiten un pulso de alerta sobre el mapa.</p>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- ============ MAP ============ -->
+    <div class="map-wrap">
+      <div id="map"></div>
+    </div>
+
+    <!-- ============ RIGHT PANEL ============ -->
+    <aside class="panel panel-right" id="panelRight" style="position:relative;">
+      <button class="panel-close" id="closeRight" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <div class="panel-scroll">
+
+        <div id="eventDetail">
+          <button class="back-btn" id="backToList">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            Volver al listado
+          </button>
+          <div id="detailContent"></div>
+        </div>
+
+        <div id="eventListWrap">
+          <div class="section-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="section-title">Registro de eventos</span>
+          </div>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="searchInput" placeholder="Buscar por lugar o provincia…">
+          </div>
+          <div class="results-line">
+            <span id="resultsCount">24 de 24 registros</span>
+            <button id="resetFilters">Restablecer</button>
+          </div>
+          <div class="event-list" id="eventList"></div>
+        </div>
+
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="app-footer">
+    <span>⚠ Conjunto de datos simulado con fines demostrativos — no representa registros oficiales verificados.</span>
+    <span class="src-links"><span>Esri</span><span>OpenStreetMap</span><span>CARTO</span><span>Actualizado: 21 jun 2026</span></span>
+  </footer>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+<script>
+/* ============================================================
+   DATA — conjunto simulado con fines demostrativos
+   ============================================================ */
+const DATA = [
+  {id:'f1',  type:'inundacion',    name:'Babahoyo',              province:'Los Ríos',                         lat:-1.8021, lng:-79.5345, risk:'critico', date:'2025-03-18', affected:3200, desc:'Desbordamiento del río Babahoyo tras lluvias intensas; varias viviendas del sector ribereño quedaron parcialmente anegadas.'},
+  {id:'f2',  type:'inundacion',    name:'Daule',                 province:'Guayas',                           lat:-1.8636, lng:-79.9772, risk:'critico', date:'2025-02-09', affected:2750, desc:'Crecida del río Daule sobre zonas bajas urbanas; vías de acceso principales interrumpidas durante varios días.'},
+  {id:'f3',  type:'inundacion',    name:'Guayaquil (Sur)',       province:'Guayas',                           lat:-2.2190, lng:-79.9080, risk:'alto',    date:'2025-04-02', affected:1480, desc:'Acumulación de agua por colapso del sistema de drenaje pluvial tras precipitación intensa en pocas horas.'},
+  {id:'f4',  type:'inundacion',    name:'Portoviejo',            province:'Manabí',                           lat:-1.0546, lng:-80.4540, risk:'alto',    date:'2024-12-22', affected:1620, desc:'Desbordamiento parcial del río Portoviejo afectando comercios y viviendas cercanas al cauce.'},
+  {id:'f5',  type:'inundacion',    name:'Esmeraldas',            province:'Esmeraldas',                       lat:0.9682,  lng:-79.6549, risk:'alto',    date:'2025-01-15', affected:1340, desc:'Marejada combinada con lluvias intensas provocó inundaciones en sectores costeros bajos.'},
+  {id:'f6',  type:'inundacion',    name:'Quevedo',               province:'Los Ríos',                         lat:-1.0225, lng:-79.4624, risk:'medio',   date:'2025-03-30', affected:640,  desc:'Anegamiento temporal de vías secundarias por saturación del sistema de alcantarillado.'},
+  {id:'f7',  type:'inundacion',    name:'Chone',                 province:'Manabí',                           lat:-0.6975, lng:-80.0936, risk:'medio',   date:'2024-11-08', affected:520,  desc:'Desborde menor de quebradas locales tras temporada de lluvias prolongada.'},
+  {id:'f8',  type:'inundacion',    name:'Machala',               province:'El Oro',                           lat:-3.2581, lng:-79.9554, risk:'medio',   date:'2025-02-27', affected:480,  desc:'Inundación localizada en sector urbano bajo por intensidad de lluvia puntual.'},
+  {id:'f9',  type:'inundacion',    name:'Naranjito',             province:'Guayas',                           lat:-2.2136, lng:-79.4694, risk:'medio',   date:'2025-01-30', affected:390,  desc:'Crecida moderada de afluentes cercanos afectó vías rurales de acceso a fincas.'},
+  {id:'f10', type:'inundacion',    name:'Ventanas',              province:'Los Ríos',                         lat:-1.4453, lng:-79.4664, risk:'bajo',    date:'2024-10-19', affected:160,  desc:'Encharcamientos leves en vías rurales tras lluvias de corta duración.'},
+  {id:'f11', type:'inundacion',    name:'Santo Domingo',         province:'Sto. Domingo de los Tsáchilas',    lat:-0.2542, lng:-79.1719, risk:'bajo',    date:'2025-04-11', affected:140,  desc:'Acumulación temporal de agua en intersecciones viales por lluvia de alta intensidad.'},
+  {id:'f12', type:'inundacion',    name:'Pedernales',            province:'Manabí',                           lat:0.0686,  lng:-80.0531, risk:'bajo',    date:'2024-09-26', affected:95,   desc:'Inundación leve y de corta duración en zonas bajas cercanas a la costa.'},
+
+  {id:'d1',  type:'deslizamiento', name:'Guaranda',              province:'Bolívar',                          lat:-1.5953, lng:-79.0029, risk:'critico', date:'2025-03-05', affected:980,  desc:'Movimiento de masa sobre talud inestable tras precipitaciones prolongadas; afectación a vivienda y vía principal.'},
+  {id:'d2',  type:'deslizamiento', name:'Alausí',                province:'Chimborazo',                       lat:-2.2017, lng:-78.8442, risk:'critico', date:'2025-01-21', affected:860,  desc:'Deslizamiento en ladera de alta pendiente con saturación hídrica del suelo; cierre temporal de vía intercantonal.'},
+  {id:'d3',  type:'deslizamiento', name:'Quito (Lloa)',          province:'Pichincha',                        lat:-0.2667, lng:-78.5910, risk:'alto',    date:'2025-02-14', affected:410,  desc:'Inestabilidad de talud en zona periurbana tras lluvias persistentes; monitoreo geotécnico en curso.'},
+  {id:'d4',  type:'deslizamiento', name:'Pallatanga',            province:'Chimborazo',                       lat:-1.9926, lng:-78.9577, risk:'alto',    date:'2024-12-30', affected:370,  desc:'Deslizamiento parcial sobre vía secundaria por erosión acelerada de talud.'},
+  {id:'d5',  type:'deslizamiento', name:'Pelileo',               province:'Tungurahua',                       lat:-1.3306, lng:-78.5378, risk:'alto',    date:'2025-04-08', affected:330,  desc:'Desprendimiento de material en ladera próxima a sector residencial tras lluvias intensas.'},
+  {id:'d6',  type:'deslizamiento', name:'Baños de Agua Santa',   province:'Tungurahua',                       lat:-1.3940, lng:-78.4243, risk:'medio',   date:'2025-01-09', affected:210,  desc:'Caída de material rocoso menor sobre tramo vial de montaña tras lluvia intensa.'},
+  {id:'d7',  type:'deslizamiento', name:'Zamora',                province:'Zamora Chinchipe',                 lat:-4.0667, lng:-78.9558, risk:'medio',   date:'2024-11-24', affected:175,  desc:'Erosión de ladera en zona rural afectó parcialmente un sendero de acceso.'},
+  {id:'d8',  type:'deslizamiento', name:'Sigsig',                province:'Azuay',                            lat:-3.0486, lng:-78.7892, risk:'medio',   date:'2025-03-22', affected:150,  desc:'Movimiento lento de suelo identificado en talud agrícola tras temporada lluviosa.'},
+  {id:'d9',  type:'deslizamiento', name:'Loja (vía Catamayo)',  province:'Loja',                             lat:-3.9500, lng:-79.3200, risk:'medio',   date:'2025-02-02', affected:130,  desc:'Desprendimiento de material en corte de vía durante lluvia de corta duración.'},
+  {id:'d10', type:'deslizamiento', name:'Cuenca (vía Gualaceo)',province:'Azuay',                            lat:-2.8847, lng:-78.7775, risk:'bajo',    date:'2024-10-05', affected:60,   desc:'Pequeño desprendimiento de tierra en cuneta vial sin afectación a viviendas.'},
+  {id:'d11', type:'deslizamiento', name:'Salcedo',               province:'Cotopaxi',                         lat:-0.9608, lng:-78.5903, risk:'bajo',    date:'2025-04-17', affected:45,   desc:'Erosión superficial leve en ladera agrícola tras lluvia moderada.'},
+  {id:'d12', type:'deslizamiento', name:'El Pangui',             province:'Zamora Chinchipe',                 lat:-3.6167, lng:-78.5833, risk:'bajo',    date:'2024-09-13', affected:35,   desc:'Movimiento menor de suelo en sendero rural sin impacto en infraestructura.'}
+];
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const RISK_ORDER = {critico:4, alto:3, medio:2, bajo:1};
+const RISK_LABEL = {critico:'Riesgo Crítico', alto:'Riesgo Alto', medio:'Riesgo Medio', bajo:'Riesgo Bajo'};
+const TYPE_LABEL = {inundacion:'Inundación', deslizamiento:'Deslizamiento'};
+
+function fmtDate(d){
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('es-EC', {day:'2-digit', month:'short', year:'numeric'});
+}
+function fmtNum(n){ return n.toLocaleString('es-EC'); }
+
+function shapeSVG(type){
+  return type === 'inundacion'
+    ? '<path d="M12 2.5C12 2.5 5.5 11.2 5.5 15.6C5.5 19.1 8.4 22 12 22C15.6 22 18.5 19.1 18.5 15.6C18.5 11.2 12 2.5 12 2.5Z"/>'
+    : '<path d="M1.5 21H22.5L12 2L1.5 21Z"/><path d="M12 9.5V14.5" stroke="rgba(10,18,32,.6)" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.05" fill="rgba(10,18,32,.6)"/>';
+}
+
+function popupContent(ev){
+  return `
+    <div class="popup-card">
+      <div class="popup-head">
+        <span class="ic ${ev.type}" style="background:${ev.type==='inundacion' ? 'radial-gradient(circle at 33% 28%, #4FD8F0, var(--flood-soft))' : 'radial-gradient(circle at 33% 28%, #E8AA6F, var(--landslide-soft))'};">
+          <svg viewBox="0 0 24 24">${shapeSVG(ev.type)}</svg>
+        </span>
+        <div>
+          <h4>${ev.name}</h4>
+          <div class="province">${ev.province}</div>
+        </div>
+      </div>
+      <div class="popup-badges">
+        <span class="tag risk-${ev.risk}">${RISK_LABEL[ev.risk]}</span>
+        <span class="tag date-tag">${TYPE_LABEL[ev.type]}</span>
+      </div>
+      <p class="popup-desc">${ev.desc}</p>
+      <dl class="popup-meta">
+        <div><dt>Fecha</dt><dd>${fmtDate(ev.date)}</dd></div>
+        <div><dt>Afectados (est.)</dt><dd>${fmtNum(ev.affected)}</dd></div>
+        <div><dt>Latitud</dt><dd>${ev.lat.toFixed(4)}</dd></div>
+        <div><dt>Longitud</dt><dd>${ev.lng.toFixed(4)}</dd></div>
+      </dl>
+      <p class="popup-source">⚠ Registro simulado con fines demostrativos.</p>
+    </div>`;
+}
+
+function tooltipContent(ev){
+  return `${TYPE_LABEL[ev.type]} · ${RISK_LABEL[ev.risk]} · ${ev.name}`;
+}
+
+/* ============================================================
+   MAP INIT
+   ============================================================ */
+const map = L.map('map', {zoomControl:false, attributionControl:false, minZoom:5, maxZoom:18})
+  .setView([-1.5, -78.4], 7);
+
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.attribution({position:'bottomright', prefix:false}).addTo(map);
+L.control.scale({position:'bottomleft', imperial:false, maxWidth:140}).addTo(map);
+
+const baseLayers = {
+  satelital: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom:19, attribution:'Tiles &copy; Esri — World Imagery'
+  }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'&copy; OpenStreetMap contributors'
+  }),
+  sobria: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom:19, subdomains:'abcd', attribution:'&copy; OpenStreetMap, &copy; CARTO'
+  })
+};
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const state = {
+  types: new Set(['inundacion','deslizamiento']),
+  risks: new Set(['critico','alto','medio','bajo']),
+  search: '',
+  cluster: false,
+  heat: false,
+  basemap: 'sobria'
+};
+
+baseLayers[state.basemap].addTo(map);
+
+let activeLayer = L.layerGroup().addTo(map);
+let heatLayer = null;
+const markersById = new Map();
+
+function buildIcon(ev){
+  const size = {bajo:26, medio:32, alto:38, critico:46}[ev.risk];
+  const pulse = (ev.risk === 'alto' || ev.risk === 'critico') ? 'pulse' : '';
+  return L.divIcon({
+    className: '',
+    html: `<div class="risk-marker ${ev.type} ${ev.risk} ${pulse}" style="--size:${size}px">
+             <svg viewBox="0 0 24 24" width="${Math.round(size*0.5)}" height="${Math.round(size*0.5)}" fill="#fff">${shapeSVG(ev.type)}</svg>
+           </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2],
+    popupAnchor: [0, -size/2 - 2]
+  });
+}
+
+function getFiltered(){
+  const q = state.search.trim().toLowerCase();
+  return DATA.filter(ev =>
+    state.types.has(ev.type) &&
+    state.risks.has(ev.risk) &&
+    (q === '' || ev.name.toLowerCase().includes(q) || ev.province.toLowerCase().includes(q))
+  ).sort((a,b) => RISK_ORDER[b.risk] - RISK_ORDER[a.risk] || (a.date < b.date ? 1 : -1));
+}
+
+function renderMarkers(filtered){
+  map.removeLayer(activeLayer);
+  markersById.clear();
+
+  activeLayer = state.cluster
+    ? L.markerClusterGroup({
+        showCoverageOnHover:false,
+        spiderfyOnMaxZoom:true,
+        maxClusterRadius:48,
+        iconCreateFunction:(cluster)=>{
+          const count = cluster.getChildCount();
+          return L.divIcon({
+            html:`<div>${count}</div>`,
+            className:'marker-cluster-custom marker-cluster',
+            iconSize:[40,40]
+          });
+        }
+      })
+    : L.layerGroup();
+
+  filtered.forEach(ev => {
+    const marker = L.marker([ev.lat, ev.lng], {icon: buildIcon(ev)});
+    marker.bindPopup(popupContent(ev), {className:'risk-popup', maxWidth:300, autoPanPadding:[40,40]});
+    marker.bindTooltip(tooltipContent(ev), {direction:'top', sticky:true, className:'risk-tooltip', offset:[0,-6]});
+    marker.on('click', () => showDetail(ev));
+    activeLayer.addLayer(marker);
+    markersById.set(ev.id, marker);
+  });
+
+  activeLayer.addTo(map);
+}
+
+function renderHeat(filtered){
+  if (heatLayer){ map.removeLayer(heatLayer); heatLayer = null; }
+  if (!state.heat) return;
+  const weight = {bajo:.3, medio:.55, alto:.8, critico:1};
+  const pts = filtered.map(ev => [ev.lat, ev.lng, weight[ev.risk]]);
+  heatLayer = L.heatLayer(pts, {
+    radius:36, blur:28, maxZoom:12,
+    gradient:{0.2:'#3DDC84', 0.45:'#F2C94C', 0.7:'#F2994A', 1:'#EB4D4D'}
+  }).addTo(map);
+}
+
+function renderList(filtered){
+  const list = document.getElementById('eventList');
+  document.getElementById('resultsCount').textContent = `${filtered.length} de ${DATA.length} registros`;
+
+  if (filtered.length === 0){
+    list.innerHTML = `<div class="empty-state">No se encontraron eventos con los filtros actuales.</div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(ev => `
+    <div class="event-card" data-id="${ev.id}">
+      <span class="ic ${ev.type}" style="background:${ev.type==='inundacion' ? 'radial-gradient(circle at 33% 28%, #4FD8F0, var(--flood-soft))' : 'radial-gradient(circle at 33% 28%, #E8AA6F, var(--landslide-soft))'};">
+        <svg viewBox="0 0 24 24">${shapeSVG(ev.type)}</svg>
+      </span>
+      <div class="body">
+        <div class="title-row">
+          <span class="name">${ev.name}</span>
+        </div>
+        <div class="province">${ev.province}</div>
+        <div class="meta-row">
+          <span class="tag risk-${ev.risk}">${ev.risk}</span>
+          <span class="tag date-tag">${fmtDate(ev.date)}</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('.event-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const ev = DATA.find(d => d.id === card.dataset.id);
+      focusEvent(ev);
+    });
+  });
+}
+
+function updateCounts(){
+  const full = DATA;
+  document.getElementById('count-inundacion').textContent = full.filter(d=>d.type==='inundacion').length;
+  document.getElementById('count-deslizamiento').textContent = full.filter(d=>d.type==='deslizamiento').length;
+  ['critico','alto','medio','bajo'].forEach(r=>{
+    document.getElementById(`count-${r}`).textContent = full.filter(d=>d.risk===r).length;
+  });
+
+  const strip = document.getElementById('statStrip');
+  const chips = [
+    {label:'Eventos', value: full.length, color:'var(--text-secondary)'},
+    {label:'Inundación', value: full.filter(d=>d.type==='inundacion').length, color:'var(--flood)'},
+    {label:'Deslizamiento', value: full.filter(d=>d.type==='deslizamiento').length, color:'var(--landslide)'},
+    {label:'Crítico', value: full.filter(d=>d.risk==='critico').length, color:'var(--risk-critico)'}
+  ];
+  strip.innerHTML = chips.map(c => `
+    <div class="stat-chip">
+      <span class="stat-dot" style="background:${c.color}; box-shadow:0 0 6px ${c.color};"></span>
+      <div><div class="num">${c.value}</div><div class="lbl">${c.label}</div></div>
+    </div>`).join('');
+}
+
+function applyFilters(){
+  const filtered = getFiltered();
+  renderMarkers(filtered);
+  renderHeat(filtered);
+  renderList(filtered);
+}
+
+function showDetail(ev){
+  document.getElementById('eventListWrap').style.display = 'none';
+  document.getElementById('eventDetail').style.display = 'block';
+  document.getElementById('detailContent').innerHTML = `
+    <div class="detail-head">
+      <span class="ic" style="background:${ev.type==='inundacion' ? 'radial-gradient(circle at 33% 28%, #4FD8F0, var(--flood-soft))' : 'radial-gradient(circle at 33% 28%, #E8AA6F, var(--landslide-soft))'};">
+        <svg viewBox="0 0 24 24">${shapeSVG(ev.type)}</svg>
+      </span>
+      <div>
+        <h3>${ev.name}</h3>
+        <div class="province">${ev.province}</div>
+      </div>
+    </div>
+    <div class="detail-tags">
+      <span class="tag risk-${ev.risk}">${RISK_LABEL[ev.risk]}</span>
+      <span class="tag date-tag">${TYPE_LABEL[ev.type]}</span>
+    </div>
+    <p class="detail-desc">${ev.desc}</p>
+    <div class="detail-meta">
+      <div class="meta-item"><div class="k">Fecha</div><div class="v">${fmtDate(ev.date)}</div></div>
+      <div class="meta-item"><div class="k">Afectados (est.)</div><div class="v">${fmtNum(ev.affected)}</div></div>
+      <div class="meta-item"><div class="k">Latitud</div><div class="v">${ev.lat.toFixed(4)}</div></div>
+      <div class="meta-item"><div class="k">Longitud</div><div class="v">${ev.lng.toFixed(4)}</div></div>
+    </div>
+    <div class="detail-warning">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span>Registro simulado con fines demostrativos. No representa un evento real verificado.</span>
+    </div>
+  `;
+}
+
+function focusEvent(ev){
+  showDetail(ev);
+  if (window.innerWidth <= 1024){
+    document.getElementById('panelRight').classList.add('open');
+    document.getElementById('backdrop').classList.add('show');
+  }
+  const marker = markersById.get(ev.id);
+  if (state.cluster && activeLayer.zoomToShowLayer && marker){
+    activeLayer.zoomToShowLayer(marker, () => marker.openPopup());
+  } else {
+    map.flyTo([ev.lat, ev.lng], 12.5, {duration:0.8});
+    setTimeout(() => marker && marker.openPopup(), 650);
+  }
+}
+
+document.getElementById('backToList').addEventListener('click', () => {
+  document.getElementById('eventDetail').style.display = 'none';
+  document.getElementById('eventListWrap').style.display = 'block';
+});
+
+/* ============================================================
+   CONTROLS
+   ============================================================ */
+document.querySelectorAll('.basemap-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.base;
+    if (key === state.basemap) return;
+    map.removeLayer(baseLayers[state.basemap]);
+    state.basemap = key;
+    baseLayers[key].addTo(map);
+    document.querySelectorAll('.basemap-btn').forEach(b => b.classList.toggle('active', b.dataset.base === key));
+  });
+});
+
+document.getElementById('type-inundacion').addEventListener('change', (e) => {
+  e.target.checked ? state.types.add('inundacion') : state.types.delete('inundacion');
+  applyFilters();
+});
+document.getElementById('type-deslizamiento').addEventListener('change', (e) => {
+  e.target.checked ? state.types.add('deslizamiento') : state.types.delete('deslizamiento');
+  applyFilters();
+});
+document.querySelectorAll('.risk-filter').forEach(chk => {
+  chk.addEventListener('change', (e) => {
+    const risk = e.target.id.replace('risk-','');
+    e.target.checked ? state.risks.add(risk) : state.risks.delete(risk);
+    applyFilters();
+  });
+});
+
+document.getElementById('toggleCluster').addEventListener('click', function(){
+  state.cluster = !state.cluster;
+  this.classList.toggle('on', state.cluster);
+  applyFilters();
+});
+document.getElementById('toggleHeat').addEventListener('click', function(){
+  state.heat = !state.heat;
+  this.classList.toggle('on', state.heat);
+  applyFilters();
+});
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  state.search = e.target.value;
+  applyFilters();
+});
+document.getElementById('resetFilters').addEventListener('click', () => {
+  state.types = new Set(['inundacion','deslizamiento']);
+  state.risks = new Set(['critico','alto','medio','bajo']);
+  state.search = '';
+  document.getElementById('searchInput').value = '';
+  document.querySelectorAll('#panelLeft input[type="checkbox"]').forEach(c => c.checked = true);
+  applyFilters();
+});
+
+/* mobile drawers */
+const panelLeft = document.getElementById('panelLeft');
+const panelRight = document.getElementById('panelRight');
+const backdrop = document.getElementById('backdrop');
+function closeDrawers(){
+  panelLeft.classList.remove('open');
+  panelRight.classList.remove('open');
+  backdrop.classList.remove('show');
+}
+document.getElementById('openLeft').addEventListener('click', () => { panelLeft.classList.add('open'); backdrop.classList.add('show'); });
+document.getElementById('openRight').addEventListener('click', () => { panelRight.classList.add('open'); backdrop.classList.add('show'); });
+document.getElementById('closeLeft').addEventListener('click', closeDrawers);
+document.getElementById('closeRight').addEventListener('click', closeDrawers);
+backdrop.addEventListener('click', closeDrawers);
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+document.querySelector(`.basemap-btn[data-base="${state.basemap}"]`).classList.add('active');
+updateCounts();
+applyFilters();
+</script>
+</body>
+</html>
